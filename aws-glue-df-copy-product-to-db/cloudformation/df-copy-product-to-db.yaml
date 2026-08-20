@@ -1,0 +1,121 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  AWS Glue PySpark Job: df-copy-product-to-db
+  Converted from ADF Mapping Data Flow: DF_Copy_Product_to_DB
+  Reads product CSV, filters/transforms, writes aggregated Parquet
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Deployment environment
+  S3BucketName:
+    Type: String
+    Description: S3 bucket for scripts and data (bucket name without -env suffix)
+
+Resources:
+  # --- S3 Bucket ---
+  GlueDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${S3BucketName}-${Environment}'
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: CleanupOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Project
+          Value: adf-migration
+        - Key: Environment
+          Value: !Ref Environment
+
+  # --- IAM Role ---
+  GlueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'glue-df-copy-product-role-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: S3DataAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}/*'
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: 'arn:aws:logs:*:*:/aws-glue/*'
+              - Effect: Allow
+                Action:
+                  - cloudwatch:PutMetricData
+                Resource: '*'
+
+  # --- Glue Job ---
+  CopyProductJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub 'df-copy-product-to-db-${Environment}'
+      Description: 'ADF Migration: DF_Copy_Product_to_DB - Filter, transform, aggregate product data'
+      Role: !GetAtt GlueExecutionRole.Arn
+      GlueVersion: '4.0'
+      WorkerType: G.2X
+      NumberOfWorkers: 4
+      Timeout: 60
+      MaxRetries: 1
+      Command:
+        Name: glueetl
+        ScriptLocation: !Sub 's3://${S3BucketName}-${Environment}/scripts/df_copy_product_to_db.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--JOB_NAME': !Sub 'df-copy-product-to-db-${Environment}'
+        '--SOURCE_PATH': !Sub 's3://${S3BucketName}-${Environment}/data/input/'
+        '--SINK_PATH': !Sub 's3://${S3BucketName}-${Environment}/data/output/product_by_color/'
+        '--enable-metrics': 'true'
+        '--enable-continuous-cloudwatch-log': 'true'
+        '--enable-spark-ui': 'true'
+        '--spark-event-logs-path': !Sub 's3://${S3BucketName}-${Environment}/spark-logs/'
+        '--conf': 'spark.sql.adaptive.enabled=true'
+      Tags:
+        Project: adf-migration
+        SourceDataflow: DF_Copy_Product_to_DB
+        Environment: !Ref Environment
+        Category: DataFlow/Transformation
+
+Outputs:
+  GlueJobName:
+    Value: !Ref CopyProductJob
+    Description: Name of the Glue job
+    Export:
+      Name: !Sub '${AWS::StackName}-JobName'
+  S3BucketName:
+    Value: !Ref GlueDataBucket
+    Description: S3 bucket for data
+  RoleArn:
+    Value: !GetAtt GlueExecutionRole.Arn
+    Description: Execution role ARN
+  ScriptLocation:
+    Value: !Sub 's3://${S3BucketName}-${Environment}/scripts/df_copy_product_to_db.py'
+    Description: Script S3 path (upload script here before running)
