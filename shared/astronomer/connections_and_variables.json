@@ -1,0 +1,30 @@
+{
+  "connections": [
+    {
+      "conn_id": "aws_default",
+      "conn_type": "aws",
+      "description": "AWS connection for Glue and S3 operations",
+      "extra": {
+        "region_name": "us-east-1",
+        "role_arn": "arn:aws:iam::YOUR_ACCOUNT_ID:role/airflow-glue-execution-role"
+      }
+    }
+  ],
+  "variables": [
+    {
+      "key": "glue_s3_bucket",
+      "value": "YOUR_BUCKET_NAME",
+      "description": "S3 bucket for Glue job scripts and data"
+    },
+    {
+      "key": "glue_region",
+      "value": "us-east-1",
+      "description": "AWS region for Glue jobs"
+    },
+    {
+      "key": "environment",
+      "value": "dev",
+      "description": "Deployment environment (dev/staging/prod)"
+    }
+  ]
+}

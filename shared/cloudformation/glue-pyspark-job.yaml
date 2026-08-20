@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  AWS Glue PySpark Transformation Job - for Mapping Data Flow conversions
+  Auto-generated from ADF DataFlow conversion
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  JobName:
+    Type: String
+    Description: Name of the Glue job
+  ScriptFilename:
+    Type: String
+    Description: Python script filename in S3
+  S3BucketName:
+    Type: String
+    Description: S3 bucket for Glue scripts and data
+  SourcePath:
+    Type: String
+    Description: Input data path in S3
+  SinkPath:
+    Type: String
+    Description: Output data path in S3
+  WorkerType:
+    Type: String
+    Default: G.2X
+    AllowedValues: [G.1X, G.2X, G.4X, G.8X]
+    Description: G.2X recommended for transformation workloads
+  NumberOfWorkers:
+    Type: Number
+    Default: 4
+    Description: More workers for transformation jobs
+  Timeout:
+    Type: Number
+    Default: 60
+    Description: Job timeout in minutes
+  SourcePipeline:
+    Type: String
+    Description: Original ADF dataflow name
+
+Resources:
+  GlueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'glue-${JobName}-role-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}/*'
+              - Effect: Allow
+                Action:
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetDatabase
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: 'arn:aws:logs:*:*:*'
+
+  GlueJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub '${JobName}-${Environment}'
+      Role: !GetAtt GlueExecutionRole.Arn
+      GlueVersion: '4.0'
+      WorkerType: !Ref WorkerType
+      NumberOfWorkers: !Ref NumberOfWorkers
+      Timeout: !Ref Timeout
+      Command:
+        Name: glueetl
+        ScriptLocation: !Sub 's3://${S3BucketName}-${Environment}/scripts/${ScriptFilename}'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--JOB_NAME': !Sub '${JobName}-${Environment}'
+        '--SOURCE_PATH': !Ref SourcePath
+        '--SINK_PATH': !Ref SinkPath
+        '--enable-metrics': 'true'
+        '--enable-continuous-cloudwatch-log': 'true'
+        '--enable-spark-ui': 'true'
+        '--spark-event-logs-path': !Sub 's3://${S3BucketName}-${Environment}/spark-logs/'
+      Tags:
+        Project: adf-migration
+        SourcePipeline: !Ref SourcePipeline
+        Environment: !Ref Environment
+        JobType: pyspark-transformation
+
+Outputs:
+  GlueJobName:
+    Value: !Ref GlueJob
+  RoleArn:
+    Value: !GetAtt GlueExecutionRole.Arn

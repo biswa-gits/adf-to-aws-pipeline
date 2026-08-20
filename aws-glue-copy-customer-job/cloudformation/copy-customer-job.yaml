@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  AWS Glue ETL Job - copy-customer-job
+  Converted from ADF Pipeline: PL_Copy_Customer
+  Category: Simple Copy/ETL
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  S3BucketName:
+    Type: String
+    Description: S3 bucket for Glue scripts and data
+  JdbcUrl:
+    Type: String
+    Description: JDBC connection string for source database
+  DbUser:
+    Type: String
+    Description: Database username
+  DbPassword:
+    Type: String
+    NoEcho: true
+    Description: Database password (use Secrets Manager in production)
+
+Resources:
+  GlueScriptsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${S3BucketName}-${Environment}'
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Project
+          Value: adf-migration
+        - Key: SourcePipeline
+          Value: PL_Copy_Customer
+
+  GlueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'glue-copy-customer-role-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: GlueJobExecutionPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}-${Environment}/*'
+              - Effect: Allow
+                Action:
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetDatabase
+                  - glue:GetDatabases
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: 'arn:aws:logs:*:*:*'
+
+  GlueJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub 'copy-customer-job-${Environment}'
+      Role: !GetAtt GlueExecutionRole.Arn
+      GlueVersion: '4.0'
+      WorkerType: G.1X
+      NumberOfWorkers: 2
+      Timeout: 30
+      Command:
+        Name: glueetl
+        ScriptLocation: !Sub 's3://${S3BucketName}-${Environment}/scripts/pl_copy_customer.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--JOB_NAME': !Sub 'copy-customer-job-${Environment}'
+        '--SOURCE_PATH': !Sub 's3://${S3BucketName}-${Environment}/data/input/'
+        '--SINK_PATH': !Sub 's3://${S3BucketName}-${Environment}/data/output/customer/'
+        '--JDBC_URL': !Ref JdbcUrl
+        '--DB_USER': !Ref DbUser
+        '--DB_PASSWORD': !Ref DbPassword
+        '--enable-metrics': 'true'
+        '--enable-continuous-cloudwatch-log': 'true'
+      Tags:
+        Project: adf-migration
+        SourcePipeline: PL_Copy_Customer
+        Category: Simple Copy/ETL
+
+Outputs:
+  GlueJobName:
+    Value: !Ref GlueJob
+    Description: Name of the created Glue job
+  S3Bucket:
+    Value: !Ref GlueScriptsBucket
+    Description: S3 bucket for scripts and data
+  RoleArn:
+    Value: !GetAtt GlueExecutionRole.Arn
+    Description: IAM role ARN for the Glue job

@@ -1,0 +1,29 @@
+{
+  "version": "1.0",
+  "description": "Astronomer DAG Deployment Manifest",
+  "total_dags": 19,
+  "requirements": "shared/astronomer/requirements.txt",
+  "connections_config": "shared/astronomer/connections_and_variables.json",
+  "deploy_instructions": "Copy dags/ folder to your Astronomer project, install requirements, configure connections",
+  "dags": [
+    {"name": "dag_pl_foreach", "source_pipeline": "PL_ForEach", "type": "ForEach/Iteration"},
+    {"name": "dag_pl_child_pipeline_nestedif", "source_pipeline": "PL_Child_Pipeline_NestedIf", "type": "IfCondition"},
+    {"name": "dag_pl_child_pipeline_nestedif_example", "source_pipeline": "PL_Child-Pipeline-NestedIf-example", "type": "IfCondition"},
+    {"name": "dag_pl_exceute_pl1_pl2_pl3", "source_pipeline": "PL_Exceute_PL1_PL2_PL3", "type": "ExecutePipeline"},
+    {"name": "dag_pl_foreach_example_2", "source_pipeline": "PL_Foreach_Example_2", "type": "ForEach/Iteration"},
+    {"name": "dag_pl_get_file_existance_and_copy", "source_pipeline": "PL_Get_File_Existance_and_Copy", "type": "GetMetadata+IfCondition"},
+    {"name": "dag_pl_get_metadata", "source_pipeline": "PL_Get_Metadata", "type": "GetMetadata+IfCondition"},
+    {"name": "dag_pl_get_metadata_2", "source_pipeline": "PL_Get_Metadata_2", "type": "GetMetadata+ForEach"},
+    {"name": "dag_pl_get_metadata_example_2", "source_pipeline": "PL_Get-Metadata-Example_2", "type": "GetMetadata+IfCondition"},
+    {"name": "dag_pl_if_example", "source_pipeline": "PL_If_Example", "type": "IfCondition"},
+    {"name": "dag_pl_ingestion_product_addres_to_json", "source_pipeline": "PL_Ingestion_Product_Addres_To_JSON", "type": "Lookup+IfCondition+ExecutePipeline"},
+    {"name": "dag_pl_ingestion_product_addres_to_json_child", "source_pipeline": "PL_Ingestion_Product_Addres_To_JSON_Child", "type": "Multi-Copy"},
+    {"name": "dag_pl_ingestion_product_to_json", "source_pipeline": "PL_Ingestion_Product_To_JSON", "type": "Lookup+IfCondition"},
+    {"name": "dag_pl_ingestion_product_to_json_copy1", "source_pipeline": "PL_Ingestion_Product_To_JSON_copy1", "type": "Lookup+IfCondition"},
+    {"name": "dag_pl_lookup_and_foreach", "source_pipeline": "PL_Lookup_and_Foreach", "type": "Lookup+ForEach"},
+    {"name": "dag_pl_lookup_and_foreach_example", "source_pipeline": "PL_Lookup_and_Foreach_Example", "type": "Lookup+ForEach"},
+    {"name": "dag_pl_lookup_threshold_value_and_copy", "source_pipeline": "PL_Lookup_Threshold_value_and_Copy", "type": "Lookup+IfCondition+Copy"},
+    {"name": "dag_pl_nestedif", "source_pipeline": "PL_NestedIf", "type": "NestedIf+ExecutePipeline"},
+    {"name": "dag_pl_nestedif_example", "source_pipeline": "PL_NestedIf-example", "type": "NestedIf+ExecutePipeline"}
+  ]
+}
