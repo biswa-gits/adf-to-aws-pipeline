@@ -1,0 +1,24 @@
+{
+  "conversion_summary": {
+    "total_artifacts": 59,
+    "glue_etl_jobs": 36,
+    "glue_pyspark_jobs": 4,
+    "astronomer_dags": 19,
+    "success_rate": "100%",
+    "source": "Azure Data Factory (57 pipelines + 2 dataflows)",
+    "target": "AWS Glue 4.0 + Astronomer Airflow",
+    "conversion_engine": "Snowflake Cortex Code (template-based)"
+  },
+  "structure": {
+    "glue_jobs/etl/": "36 Glue ETL scripts (simple data movement)",
+    "glue_jobs/pyspark/": "4 Glue PySpark scripts (dataflow transformations)",
+    "astronomer_dags/": "19 Airflow DAGs (orchestration/control flow)"
+  },
+  "placeholders_to_configure": [
+    "YOUR_RDS_ENDPOINT - RDS/SQL Server endpoint",
+    "YOUR_BUCKET - S3 bucket name",
+    "JDBC_URL - Full JDBC connection string",
+    "DB_USER / DB_PASSWORD - Stored in AWS Secrets Manager",
+    "aws_conn_id - Airflow AWS connection"
+  ]
+}
