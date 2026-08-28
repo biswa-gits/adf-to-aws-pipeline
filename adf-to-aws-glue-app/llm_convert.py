@@ -197,6 +197,22 @@ def strip_code_fence(text: str) -> str:
             except (json.JSONDecodeError, ValueError):
                 pass
 
+        # Escaped-newline decode: if the text is effectively one long line but
+        # contains literal \n (two chars: backslash + n), the model emitted
+        # escaped newlines. Decode BEFORE fence matching so that fences on
+        # escaped lines are recognised.
+        if working.count("\n") < 5 and "\\n" in working and len(working) > 100:
+            working = (
+                working
+                .replace("\\n", "\n")
+                .replace("\\t", "\t")
+                .replace('\\"', '"')
+                .replace("\\'", "'")
+            )
+            # After decoding, loop again to try fence/JSON stripping on the
+            # now-multiline text.
+            continue
+
         # Markdown fence layer.
         match = _FENCE_RE.match(working)
         if match:
@@ -464,6 +480,31 @@ def _clamp_int(value: Any, fallback: int, low: int, high: int) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _ensure_real_newlines(script: str) -> str:
+    """Guarantee a script string has real newline characters, not literal \\n.
+
+    AI_COMPLETE sometimes returns the entire script on one line with literal
+    two-character ``\\n`` sequences instead of 0x0A bytes. This is a last-resort
+    decoder that fires only when the text is clearly still escaped.
+    """
+    if not script:
+        return script
+    # A properly formatted Python script of any non-trivial length will have
+    # many real newlines. If it has very few but contains lots of literal \n,
+    # it needs decoding.
+    real_newlines = script.count("\n")
+    literal_escapes = script.count("\\n")
+    if real_newlines < 5 and literal_escapes > 5:
+        script = (
+            script
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+            .replace('\\"', '"')
+            .replace("\\'", "'")
+        )
+    return script
+
+
 def convert_pipeline(
     client: CortexClient,
     model: str,
@@ -503,6 +544,10 @@ def convert_pipeline(
         result.elapsed_seconds = time.time() - started
         return result
 
+    # Final safety: guarantee the script has real newlines. If it's still a
+    # single long line with literal \n sequences, decode them unconditionally.
+    script = _ensure_real_newlines(script)
+
     # --- Stages 3 & 4: validate, then repair on failure --------------------
     errors, warnings = validate_script(script)
     rounds = 0
@@ -518,7 +563,7 @@ def convert_pipeline(
         if not repaired.strip():
             errors.append(f"Repair round {rounds} returned an empty script.")
             break
-        script = repaired
+        script = _ensure_real_newlines(repaired)
         errors, warnings = validate_script(script)
 
     result.script = script
