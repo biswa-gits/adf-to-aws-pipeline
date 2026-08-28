@@ -483,25 +483,46 @@ def _clamp_int(value: Any, fallback: int, low: int, high: int) -> int:
 def _ensure_real_newlines(script: str) -> str:
     """Guarantee a script string has real newline characters, not literal \\n.
 
-    AI_COMPLETE sometimes returns the entire script on one line with literal
-    two-character ``\\n`` sequences instead of 0x0A bytes. This is a last-resort
-    decoder that fires only when the text is clearly still escaped.
+    AI_COMPLETE sometimes returns the entire script as a JSON-escaped string:
+    literal two-character ``\\n`` instead of 0x0A, ``\\"`` instead of ``"``, etc.
+    This is a last-resort decoder that fires when the text is clearly still
+    escaped.
     """
     if not script:
         return script
-    # A properly formatted Python script of any non-trivial length will have
-    # many real newlines. If it has very few but contains lots of literal \n,
-    # it needs decoding.
+
     real_newlines = script.count("\n")
-    literal_escapes = script.count("\\n")
-    if real_newlines < 5 and literal_escapes > 5:
+    literal_nl = script.count("\\n")
+    literal_quote = script.count('\\"')
+
+    # Signature of a JSON-escaped string that lost its outer quotes:
+    # very few real newlines, many escaped newlines, often escaped quotes too.
+    needs_decode = (
+        (real_newlines < 5 and literal_nl > 3)
+        or (literal_nl > 5 and literal_quote > 2)
+    )
+
+    if needs_decode:
+        # Try json.loads with wrapping quotes first — this handles ALL JSON
+        # escape sequences correctly (\\, \/, \uXXXX, etc.) without breaking
+        # regex patterns that legitimately contain backslashes.
+        try:
+            decoded = json.loads('"' + script + '"')
+            if isinstance(decoded, str) and decoded.count("\n") > real_newlines:
+                return decoded
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+        # Fallback: manual replacement for the common cases.
         script = (
             script
             .replace("\\n", "\n")
             .replace("\\t", "\t")
             .replace('\\"', '"')
             .replace("\\'", "'")
+            .replace("\\\\", "\\")
         )
+
     return script
 
 
