@@ -503,15 +503,20 @@ def build_zip(
 
     Returns ``(zip_bytes, {slug: BuiltBundle})`` so the app can both offer the
     download and preview individual files without rebuilding.
+
+    All pipelines get a full bundle regardless of validation status. Failed ones
+    are clearly marked (README, file names) so the user knows they need review,
+    but the scripts, CFN templates and IAM policies are still included — a draft
+    with one syntax error is more useful than nothing at all.
     """
     data_assignments = data_assignments or {}
     data_hints = data_hints or {}
 
-    deployable = [r for r in results if r.ok]
-    failed = [r for r in results if not r.ok]
-
     bundles: dict[str, BuiltBundle] = {}
-    for result in deployable:
+    for result in results:
+        # Build a full bundle for every pipeline that has at least a plan.
+        if not result.plan and not result.script:
+            continue
         bundles[result.slug] = build_bundle(
             result,
             options,
@@ -547,7 +552,9 @@ def build_zip(
             for rel_path, payload in bundle.binary_files.items():
                 archive.writestr(f"{ROOT_DIR}/{bundle.directory}/{rel_path}", payload)
 
-        # Drafts that failed validation
+        # Drafts that failed validation get a review note as well (the bundle
+        # is already included above, so the user has the script + CFN either way).
+        failed = [r for r in results if not r.ok]
         if failed and options.include_failed:
             for result in failed:
                 write_text(f"_review/{result.slug}.md", review_note(result))

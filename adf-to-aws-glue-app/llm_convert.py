@@ -110,8 +110,34 @@ class CortexClient:
         ).collect()
         if not rows:
             return ""
-        value = rows[0][0]
-        return "" if value is None else str(value)
+        row = rows[0]
+        # Snowpark Row objects may be indexed by position or by name depending
+        # on version; try both to avoid breaking on upgrades.
+        try:
+            value = row["RESPONSE"]
+        except (KeyError, TypeError, IndexError):
+            try:
+                value = row[0]
+            except (IndexError, TypeError):
+                return ""
+        if value is None:
+            return ""
+        text = str(value)
+        # AI_COMPLETE wraps the model output in a JSON string (outer double
+        # quotes with escaped newlines and inner quotes). Unwrap repeatedly
+        # until the result is no longer a JSON string literal.
+        for _ in range(3):
+            if not (text.startswith('"') and text.endswith('"')):
+                break
+            try:
+                unwrapped = json.loads(text)
+                if isinstance(unwrapped, str):
+                    text = unwrapped
+                else:
+                    break
+            except (json.JSONDecodeError, ValueError):
+                break
+        return text
 
     def probe(self, model: str) -> tuple[bool, str]:
         """Cheap availability check for the sidebar model picker."""
@@ -152,20 +178,45 @@ _FENCE_RE = re.compile(r"^\s*```[a-zA-Z0-9_+-]*\s*\n(.*?)\n?\s*```\s*$", re.DOTA
 
 
 def strip_code_fence(text: str) -> str:
-    """Remove a single wrapping markdown fence, if present."""
+    """Remove wrapping markdown fences and JSON string encoding, repeatedly."""
     if not text:
         return ""
-    match = _FENCE_RE.match(text.strip())
-    if match:
-        return match.group(1)
-    # Some models emit an opening fence but drop the closing one.
-    stripped = text.strip()
-    if stripped.startswith("```"):
-        lines = stripped.split("\n")[1:]
-        while lines and lines[-1].strip().startswith("```"):
-            lines.pop()
-        return "\n".join(lines)
-    return stripped
+
+    working = text.strip()
+
+    # Unwrap up to 3 layers of JSON string encoding and/or markdown fences.
+    for _ in range(3):
+        # JSON string layer: the response is wrapped in literal " quotes with
+        # escaped newlines and inner quotes.
+        if working.startswith('"') and working.endswith('"'):
+            try:
+                decoded = json.loads(working)
+                if isinstance(decoded, str):
+                    working = decoded.strip()
+                    continue
+            except (json.JSONDecodeError, ValueError):
+                pass
+
+        # Markdown fence layer.
+        match = _FENCE_RE.match(working)
+        if match:
+            working = match.group(1).strip()
+            continue
+
+        # Opening fence without a matching close.
+        if working.startswith("```"):
+            lines = working.split("\n")[1:]
+            while lines and lines[-1].strip().startswith("```"):
+                lines.pop()
+            candidate = "\n".join(lines).strip()
+            if candidate:
+                working = candidate
+                continue
+
+        # Nothing left to strip.
+        break
+
+    return working
 
 
 def extract_json(text: str) -> dict[str, Any]:

@@ -541,6 +541,20 @@ with tab_download:
     else:
         st.subheader("Download the deployment bundles")
 
+        failed_count = sum(1 for r in results if r.status == "failed")
+        if failed_count == len(results):
+            st.error(
+                f"All {failed_count} pipeline(s) failed validation. The bundles still "
+                "contain the draft scripts and CloudFormation templates so you can fix "
+                "them by hand, but they may have syntax errors. Check the **Run engine** "
+                "tab results table for details, or look in `_review/` inside the zip."
+            )
+        elif failed_count > 0:
+            st.warning(
+                f"{failed_count} of {len(results)} pipeline(s) failed validation. "
+                "Their bundles are included but marked as needing review."
+            )
+
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             entries = archive.namelist()
 
