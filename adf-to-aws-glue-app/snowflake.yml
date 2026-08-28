@@ -1,0 +1,24 @@
+# created-by: streamlit-in-workspaces; skill-version=1.0.0
+definition_version: 2
+entities:
+  streamlit_app:
+    type: streamlit
+    query_warehouse: COMPUTE_WH
+    compute_pool: SYSTEM_COMPUTE_POOL_CPU
+    main_file: streamlit_app.py
+    artifacts:
+      - pyproject.toml
+      - streamlit_app.py
+      - adf_parser.py
+      - llm_convert.py
+      - aws_templates.py
+      - bundle_builder.py
+      - stage_export.py
+      - .streamlit/config.toml
+    identifier:
+      database: ADF_AWS_INTEGRATION
+      schema: PUBLIC
+      name: ADF_TO_AWS_GLUE_APP
+    title: adf-to-aws-glue-app
+    run_mode: SpcsOnly
+    execute_as: OWNER
