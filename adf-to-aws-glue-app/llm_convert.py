@@ -44,7 +44,7 @@ CANDIDATE_MODELS = [
     "mistral-large2",
 ]
 
-DEFAULT_MODEL = "claude-sonnet-4-5"
+DEFAULT_MODEL = "openai-gpt-5-mini"
 
 GLUE_VERSIONS = ["4.0", "5.0", "3.0"]
 WORKER_TYPES = ["G.1X", "G.2X", "G.4X", "G.8X", "G.025X"]
